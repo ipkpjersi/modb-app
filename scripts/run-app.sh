@@ -7,7 +7,10 @@
 #   ./scripts/run-app.sh
 #
 # You'll be prompted for your sudo password once at startup (used for the
-# `ip -6 addr` rotation). Stop the crawl with a SINGLE Ctrl+C and wait for the
+# `ip -6 addr` rotation), unless a NOPASSWD sudoers rule covers
+# `/usr/sbin/ip -6 addr *`, in which case the prompt is skipped so the run can
+# be started unattended (e.g. from cron in a detached tmux session). Stop the
+# crawl with a SINGLE Ctrl+C and wait for the
 # "Restored the original IPv6 address configuration." log line before assuming
 # networking is back to normal. Never hard-kill it (kill -9 skips the restore).
 #

@@ -43,6 +43,7 @@ import io.github.manamiproject.modb.kitsu.KitsuConfig
 import io.github.manamiproject.modb.livechart.LivechartConfig
 import io.github.manamiproject.modb.myanimelist.MyanimelistConfig
 import io.github.manamiproject.modb.simkl.SimklConfig
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -90,8 +91,16 @@ private suspend fun run(deactivatedProviders: Set<Hostname>) {
     // run aborts before the password prompt rather than after the crawlers have started.
     checkCommercialProxy(appConfig = appConfig)
 
+    // Skip the interactive prompt when sudo already allows the IPv6 address commands without a password (a
+    // NOPASSWD sudoers rule for 'ip -6 addr'), so an unattended run, e.g. started from cron, does not block on
+    // it. An empty password is fine then: the command runner pipes it into 'sudo -S', which ignores it.
     val networkController = LinuxNetworkController.instance
-    networkController.sudoPasswordValue = passwordPrompt()
+    networkController.sudoPasswordValue = if (isPasswordlessSudoAvailable()) {
+        println("Passwordless sudo is available for 'ip -6 addr', skipping the sudo password prompt.")
+        EMPTY
+    } else {
+        passwordPrompt()
+    }
 
     // Set once the run reaches its end, so the hook below can tell a finished run from a Ctrl+C or a crash.
     val completedNormally = AtomicBoolean(false)
@@ -176,6 +185,32 @@ private suspend fun run(deactivatedProviders: Set<Hostname>) {
     // completed run rather than an interruption.
     completedNormally.set(true)
 }
+
+/**
+ * Checks whether sudo runs the IPv6 address commands without asking for a password. 'sudo -n' fails instead of
+ * prompting, so this never blocks. Any failure, including a missing sudo or a timeout, counts as unavailable,
+ * which falls back to the interactive prompt.
+ */
+@KoverIgnore
+private fun isPasswordlessSudoAvailable(): Boolean {
+    return try {
+        val process = ProcessBuilder("sudo", "-n", "ip", "-6", "addr", "show")
+            .redirectErrorStream(true)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            .start()
+
+        if (!process.waitFor(PASSWORDLESS_SUDO_CHECK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            process.destroyForcibly()
+            return false
+        }
+
+        process.exitValue() == 0
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private const val PASSWORDLESS_SUDO_CHECK_TIMEOUT_SECONDS = 10L
 
 @KoverIgnore
 private fun passwordPrompt(): String {
