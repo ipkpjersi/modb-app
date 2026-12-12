@@ -105,9 +105,33 @@ INTERRUPTED=0
 trap 'INTERRUPTED=1' INT TERM
 
 # Capture the run output so it can be attached to a crash alert, while still
-# streaming it to the terminal. Removed automatically on exit.
+# streaming it to the terminal. Kept on any unclean exit, discarded on a clean one.
+#
+# It used to be removed unconditionally, which cost an investigation: on 2026-10-16 run 3 stopped mid-crawl
+# at 2,057 of 15,454 entries with no error in the app's own log and no JVM crash file, and this capture - the
+# only record of what the JVM wrote to the console on its way out - had already been deleted by the time
+# anyone looked.
+#
+# Discarded for a clean exit and for a deliberate stop (130/143, see STOPPED_BY_SIGNAL below), because those
+# need no post-mortem and would otherwise leave a file behind on every Ctrl+C. STATUS is set only after
+# script(1) returns, so an empty STATUS means the shell died earlier: unclean, so keep the file.
 CAPTURE="$(mktemp -t modb-app.XXXXXX.log)"
-trap 'rm -f "$CAPTURE"' EXIT
+KEPT_CAPTURE_DIR="$(dirname "$0")"
+keep_or_discard_capture() {
+    case "${STATUS:-unset}" in
+        0|130|143)
+            rm -f "$CAPTURE"
+            return
+            ;;
+    esac
+
+    local kept
+    kept="$KEPT_CAPTURE_DIR/console-$(date +%Y%m%d-%H%M%S)-exit${STATUS:-unknown}.log"
+    if mv "$CAPTURE" "$kept" 2>/dev/null; then
+        printf 'Console output of this run kept at %s\n' "$kept" >&2
+    fi
+}
+trap keep_or_discard_capture EXIT
 
 # Run the JVM under a pseudo-terminal via script(1), not a pipe. The app shells
 # out to `sudo` for the IPv6 rotation; piping the JVM's stdout/stderr would leave
