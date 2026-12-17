@@ -1307,6 +1307,60 @@ internal class AnimenewsnetworkAnimeConverterTest {
         }
 
         @Test
+        fun `5 min 30s`() {
+            runTest {
+                // given
+                val testAnimenewsnetworkConfig = object : MetaDataProviderConfig by TestMetaDataProviderConfig {
+                    override fun hostname(): Hostname = AnimenewsnetworkConfig.hostname()
+                    override fun buildAnimeLink(id: AnimeId): URI = AnimenewsnetworkConfig.buildAnimeLink(id)
+                    override fun fileSuffix(): FileSuffix = AnimenewsnetworkConfig.fileSuffix()
+                }
+
+                val converter = AnimenewsnetworkAnimeConverter(testAnimenewsnetworkConfig)
+
+                val testFile = loadTestResource<String>("AnimenewsnetworkAnimeConverterTest/duration/5min-30s.html")
+
+                // when
+                val result = converter.convert(testFile)
+
+                // then
+                assertThat(result.duration).isEqualTo(
+                    Duration(
+                        value = 330,
+                        unit = SECONDS,
+                    )
+                )
+            }
+        }
+
+        @Test
+        fun `11 min 40s per episode`() {
+            runTest {
+                // given
+                val testAnimenewsnetworkConfig = object : MetaDataProviderConfig by TestMetaDataProviderConfig {
+                    override fun hostname(): Hostname = AnimenewsnetworkConfig.hostname()
+                    override fun buildAnimeLink(id: AnimeId): URI = AnimenewsnetworkConfig.buildAnimeLink(id)
+                    override fun fileSuffix(): FileSuffix = AnimenewsnetworkConfig.fileSuffix()
+                }
+
+                val converter = AnimenewsnetworkAnimeConverter(testAnimenewsnetworkConfig)
+
+                val testFile = loadTestResource<String>("AnimenewsnetworkAnimeConverterTest/duration/11min-40s-per-episode.html")
+
+                // when
+                val result = converter.convert(testFile)
+
+                // then
+                assertThat(result.duration).isEqualTo(
+                    Duration(
+                        value = 700,
+                        unit = SECONDS,
+                    )
+                )
+            }
+        }
+
+        @Test
         fun `numeric with error`() {
             runTest {
                 // given

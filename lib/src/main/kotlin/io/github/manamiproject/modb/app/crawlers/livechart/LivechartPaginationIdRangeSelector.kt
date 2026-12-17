@@ -62,11 +62,11 @@ class LivechartPaginationIdRangeSelector(
             }
 
             val data = extractor.extract(response.checkedBody(this::class), mapOf(
-                "animeIdList" to "//article[@class='anime']/@data-anime-id",
-                "emptyMessage" to "//section[@data-anime-card-list-target='emptyMessage']/text()",
+                "animeIdList" to "//article[@data-anime-id]/@data-anime-id",
+                "emptyMessage" to "//div[@data-controller='empty-state-layout']/div/text()",
             ))
 
-            if (data.notFound("animeIdList") && !data.notFound("emptyMessage") && data.stringOrDefault("emptyMessage").contains("We don't have any anime to display here.")) {
+            if (data.notFound("animeIdList") && !data.notFound("emptyMessage") && data.stringOrDefault("emptyMessage").contains("This season doesn't have any anime")) {
                 return emptyList()
             }
 

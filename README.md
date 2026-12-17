@@ -82,10 +82,11 @@ Run
 * either `java -Djava.net.preferIPv6Addresses=true -Djava.net.preferIPv4Stack=false -jar modb-app.jar`
 * or `java -Djava.net.preferIPv6Addresses=true -Djava.net.preferIPv4Stack=false -jar modb-analyzer.jar`
 
-### Optional: crash alerts (Discord webhook)
+### Optional: crash alerts (Discord webhook and email)
 
 `scripts/run-app.sh` launches the app and, on a hard crash (the JVM exiting non-zero when it was not a
-manual Ctrl+C), posts the tail of the run output to a Discord webhook. The webhook URL is read from
+manual Ctrl+C) or if the run cannot be started, sends the tail of the run output to a Discord webhook and
+by email. The webhook URL is read from
 the `MODB_DISCORD_WEBHOOK` environment variable, or from a `discord-webhook.txt` file in the run
 directory (alongside `modb-app.jar` and `config.toml`). Put just the raw URL on a single line, with
 no quotes:
@@ -94,8 +95,12 @@ no quotes:
 https://discord.com/api/webhooks/<id>/<token>
 ```
 
-Keep that file out of version control - it is already covered by `.gitignore`. If no webhook is
-configured the alert is simply skipped.
+The email recipient is read from `MODB_ALERT_EMAIL`, or from an `alert-email.txt` file in the run directory
+which contains just the address. It requires a working `mail` command on the host.
+
+Keep both files out of version control - they are already covered by `.gitignore`. A channel which is not
+configured is skipped. Failed alerts are retried, and every result is written to `alerts.log` in the run
+directory. Use `scripts/run-app.sh --test-alert` to check both channels without starting a crawl.
 
 ## Configuration
 

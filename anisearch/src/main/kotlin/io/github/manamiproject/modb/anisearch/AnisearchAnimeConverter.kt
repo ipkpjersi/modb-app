@@ -254,7 +254,7 @@ public class AnisearchAnimeConverter(
         check(relationsFile.regularFileExists()) { "Relations file is missing for [$id]." }
 
         val relatedAnimeData = xmlExtractor.extract(relationsFile.readFile(), mapOf(
-            "relatedAnime" to "//section[@id='relations_anime']//table//tbody//a/@href",
+            "relatedAnime" to "//section[@id='relations_anime']//a[starts-with(@href, 'anime/')]/@href",
         ))
 
         if (relatedAnimeData.notFound("relatedAnime")) {

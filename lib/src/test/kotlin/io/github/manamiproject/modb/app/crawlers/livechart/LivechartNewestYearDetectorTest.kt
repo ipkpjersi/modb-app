@@ -45,7 +45,7 @@ internal class LivechartNewestYearDetectorTest {
                 val result = livechartHighestIdDetector.detectHighestId()
 
                 // then
-                assertThat(result).isEqualTo(2026)
+                assertThat(result).isEqualTo(2027)
             }
         }
 
@@ -84,7 +84,7 @@ internal class LivechartNewestYearDetectorTest {
                 }
 
                 // then
-                assertThat(result).hasMessage("Unable to extract headers.")
+                assertThat(result).hasMessage("Unable to extract years.")
             }
         }
     }

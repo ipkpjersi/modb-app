@@ -107,6 +107,7 @@ private val mainConfigFiles = mapOf(
     "AnisearchAnimeConverterTest/related_anime/no_related_anime_but_adaption_main.html" to "14844",
     "AnisearchAnimeConverterTest/related_anime/no_related_anime_main.html" to "10941",
     "AnisearchAnimeConverterTest/related_anime/related_anime_file_missing_main.html" to "4942",
+    "AnisearchAnimeConverterTest/related_anime/related_anime_as_covers_main.html" to "16582",
     "AnisearchAnimeConverterTest/related_anime/single_related_anime_main.html" to "16777",
 
     "AnisearchAnimeConverterTest/studios/multiple_studios.html" to "1945",
@@ -117,6 +118,7 @@ private val relationsConfigFiles = mapOf(
     "AnisearchAnimeConverterTest/related_anime/multiple_related_anime.html" to "4942",
     "AnisearchAnimeConverterTest/related_anime/no_related_anime.html" to "10941",
     "AnisearchAnimeConverterTest/related_anime/no_related_anime_but_adaption.html" to "14844",
+    "AnisearchAnimeConverterTest/related_anime/related_anime_as_covers.html" to "16582",
     "AnisearchAnimeConverterTest/related_anime/single_related_anime.html" to "16777",
 )
 

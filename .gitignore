@@ -383,6 +383,7 @@ gradle-app.setting
 
 # CUSTOM
 discord-webhook.txt
+alert-email.txt
 
 # Local reference notes kept in the working tree on purpose, never committed. Vendor pricing and
 # feature comparisons go stale within weeks, so they are a decision aid for one purchase rather than

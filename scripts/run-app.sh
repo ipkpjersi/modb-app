@@ -14,17 +14,26 @@
 # "Restored the original IPv6 address configuration." log line before assuming
 # networking is back to normal. Never hard-kill it (kill -9 skips the restore).
 #
-# On a hard crash - the JVM exiting non-zero when it was NOT a manual Ctrl+C - a
-# Discord webhook alert is sent containing the tail of the run output. A manual
-# Ctrl+C is treated as an expected stop and does NOT alert.
+# On a hard crash - the JVM exiting non-zero when it was NOT a manual Ctrl+C - an
+# alert containing the tail of the run output is sent to Discord and by email. The
+# same happens if the run cannot be started at all (missing JDK, config or jar). A
+# manual Ctrl+C is treated as an expected stop and does NOT alert.
+#
+# Send a test alert through both channels without starting a crawl:
+#   ./scripts/run-app.sh --test-alert
 #
 # Layout: the modb-app.jar and config.toml live in a run directory, which
 # defaults to "$HOME/modb-run" and can be overridden:
 #   MODB_RUN_DIR=/path/to/run-dir ./scripts/run-app.sh
 #
 # The Discord webhook URL is read from the MODB_DISCORD_WEBHOOK environment
-# variable, or from a "discord-webhook.txt" file inside the run directory. If
-# neither is present the alert is skipped. Keep that file out of version control.
+# variable, or from a "discord-webhook.txt" file inside the run directory. The
+# email recipient is read from MODB_ALERT_EMAIL or from "alert-email.txt" in the
+# same place, and needs a working mail(1). A channel without configuration is
+# skipped. Keep both files out of version control.
+#
+# The outcome of every alert is appended to "alerts.log" in the run directory. An
+# unattended run has no terminal left to read it from once its tmux session ends.
 #
 # This script contains NO secrets and NO host-specific values (usernames, tokens,
 # webhook URLs, IP prefixes, directories). Those are provided via the environment
@@ -36,11 +45,6 @@ JAVA_HOME="${JAVA_HOME:-/opt/jdk-25}"
 JAVA_BIN="$JAVA_HOME/bin/java"
 RUN_DIR="${MODB_RUN_DIR:-$HOME/modb-run}"
 
-if [[ ! -x "$JAVA_BIN" ]]; then
-    echo "error: no JDK at $JAVA_BIN (set JAVA_HOME or install JDK 25)" >&2
-    exit 1
-fi
-
 if [[ ! -d "$RUN_DIR" ]]; then
     echo "error: run directory not found: $RUN_DIR (set MODB_RUN_DIR)" >&2
     exit 1
@@ -49,51 +53,129 @@ fi
 # Run from the run directory so config.toml and modb-app.jar are picked up there.
 cd "$RUN_DIR"
 
-if [[ ! -f config.toml ]]; then
-    echo "error: config.toml not found in $RUN_DIR" >&2
-    exit 1
-fi
-
-if [[ ! -f modb-app.jar ]]; then
-    echo "error: modb-app.jar not found in $RUN_DIR" >&2
-    exit 1
-fi
-
-# Resolve the Discord webhook URL (optional). Environment variable wins over the
-# file so a one-off run can override it without editing anything on disk.
+# Resolve the alert targets (both optional). Environment variables win over the
+# files so a one-off run can override them without editing anything on disk.
 WEBHOOK_URL="${MODB_DISCORD_WEBHOOK:-}"
 if [[ -z "$WEBHOOK_URL" && -f discord-webhook.txt ]]; then
     WEBHOOK_URL="$(< discord-webhook.txt)"
 fi
 
-# Send a crash alert to Discord with the tail of the captured run output.
+ALERT_EMAIL="${MODB_ALERT_EMAIL:-}"
+if [[ -z "$ALERT_EMAIL" && -f alert-email.txt ]]; then
+    ALERT_EMAIL="$(< alert-email.txt)"
+fi
+
+ALERT_ATTEMPTS=5
+ALERT_RETRY_DELAY_SECONDS=20
+
+# Print an alert result and keep it in alerts.log. Never pass the webhook URL or
+# the email address to this function.
+log_alert() {
+    local line
+    line="$(date '+%Y-%m-%d %H:%M:%S %Z') $*"
+    echo "$line" >&2
+    echo "$line" >> alerts.log || true
+}
+
+# Run a send function until it succeeds. A crash ends with the IPv6 configuration
+# being restored, so the network may need a moment before an alert gets through.
+send_with_retry() {
+    local channel="$1" attempt result
+    shift
+
+    for ((attempt = 1; attempt <= ALERT_ATTEMPTS; attempt++)); do
+        if result="$("$@" 2>&1)"; then
+            log_alert "$channel alert sent (attempt $attempt)."
+            return 0
+        fi
+        log_alert "$channel alert failed (attempt $attempt of $ALERT_ATTEMPTS): ${result:-no output}"
+        if ((attempt < ALERT_ATTEMPTS)); then
+            sleep "$ALERT_RETRY_DELAY_SECONDS"
+        fi
+    done
+
+    return 1
+}
+
+send_discord() {
+    local content="$1" payload
+    payload="$(jq -n --arg c "$content" '{content:$c}')" || return 1
+    curl -sS --fail --max-time 15 -o /dev/null -H 'Content-Type: application/json' \
+        --data-binary "$payload" "$WEBHOOK_URL"
+}
+
+send_email() {
+    local subject="$1" body="$2"
+    printf '%s\n' "$body" | mail -s "$subject" "$ALERT_EMAIL"
+}
+
+# Send an alert to every configured channel. One failing channel never keeps the
+# other from being tried.
+notify() {
+    local title="$1" details="$2" output="$3"
+    local pids=()
+
+    if [[ -n "$WEBHOOK_URL" ]]; then
+        # Keep only the end of the output so the message stays under Discord's
+        # 2000 character limit (leaving headroom for the surrounding text).
+        local short="$output"
+        if ((${#short} > 1500)); then
+            short="${short: -1500}"
+        fi
+        send_with_retry "Discord" send_discord \
+            "$(printf ':rotating_light: **%s**\n%s\n```\n%s\n```' "$title" "$details" "$short")" &
+        pids+=("$!")
+    else
+        log_alert "No Discord webhook configured (MODB_DISCORD_WEBHOOK or discord-webhook.txt), skipping."
+    fi
+
+    if [[ -n "$ALERT_EMAIL" ]]; then
+        send_with_retry "Email" send_email "[$(hostname)] $title" \
+            "$(printf '%s\n\n%s\n' "$details" "$output")" &
+        pids+=("$!")
+    else
+        log_alert "No alert email configured (MODB_ALERT_EMAIL or alert-email.txt), skipping."
+    fi
+
+    local pid failed=0
+    for pid in ${pids[@]+"${pids[@]}"}; do
+        wait "$pid" || failed=1
+    done
+
+    return "$failed"
+}
+
+# Alert about a crashed run with the tail of the captured run output.
 notify_crash() {
     local status="$1" logfile="$2"
 
-    if [[ -z "$WEBHOOK_URL" ]]; then
-        echo "warn: no Discord webhook configured (MODB_DISCORD_WEBHOOK or discord-webhook.txt); skipping crash alert." >&2
-        return
-    fi
-
-    # Keep the last chunk of output only so the payload stays under Discord's
-    # 2000 character message limit (leaving headroom for the surrounding text).
     # Strip the carriage returns and the header/footer lines that script(1) adds.
     local tail_txt
-    tail_txt="$(tr -d '\r' < "$logfile" 2>/dev/null | grep -vE '^Script (started|done) on ' | tail -n 30 || true)"
-    tail_txt="${tail_txt: -1500}"
+    tail_txt="$(tr -d '\r' < "$logfile" 2>/dev/null | grep -vE '^Script (started|done) on ' | tail -n 60 || true)"
 
-    local content
-    content="$(printf ':rotating_light: **modb-app crashed** on `%s`\nexit status: `%s`\ntime: `%s`\n```\n%s\n```' \
-        "$(hostname)" "$status" "$(date '+%Y-%m-%d %H:%M:%S %Z')" "$tail_txt")"
-
-    if curl -sf --max-time 15 -H 'Content-Type: application/json' \
-        -d "$(jq -Rn --arg c "$content" '{content:$c}')" \
-        "$WEBHOOK_URL" >/dev/null; then
-        echo "Sent Discord crash alert." >&2
-    else
-        echo "warn: failed to send Discord crash alert." >&2
-    fi
+    notify "modb-app crashed" \
+        "$(printf 'host: %s\nexit status: %s\ntime: %s' "$(hostname)" "$status" "$(date '+%Y-%m-%d %H:%M:%S %Z')")" \
+        "$tail_txt" || true
 }
+
+if [[ "${1:-}" == "--test-alert" ]]; then
+    notify "modb-app TEST alert" \
+        "$(printf 'host: %s\ntime: %s' "$(hostname)" "$(date '+%Y-%m-%d %H:%M:%S %Z')")" \
+        "This is only a test. No run crashed."
+    exit
+fi
+
+# Abort before the crawl could start. Alerts as well, since nobody is watching the
+# terminal of an unattended run.
+die() {
+    echo "error: $1" >&2
+    notify "modb-app could not be started" "host: $(hostname)" "$1" || true
+    exit 1
+}
+
+[[ -x "$JAVA_BIN" ]] || die "no JDK at $JAVA_BIN (set JAVA_HOME or install JDK 25)"
+[[ -f config.toml ]] || die "config.toml not found in $RUN_DIR"
+[[ -f modb-app.jar ]] || die "modb-app.jar not found in $RUN_DIR"
 
 # Track manual interruption so a deliberate stop is not reported as a crash.
 #

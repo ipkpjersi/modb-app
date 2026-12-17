@@ -118,7 +118,7 @@ internal class LivechartAnimeConverterTest {
                 val result = converter.convert(testFile)
 
                 // then
-                assertThat(result.synonyms).containsExactly("劇場版 少女☆歌劇 レヴュースタァライト ロンド・ロンド・ロンド")
+                assertThat(result.synonyms).containsExactly("サーバント×サービス")
             }
         }
 
@@ -293,7 +293,31 @@ internal class LivechartAnimeConverterTest {
                 val result = converter.convert(testFile)
 
                 // then
-                assertThat(result.episodes).isEqualTo(1093)
+                assertThat(result.episodes).isEqualTo(1223)
+            }
+        }
+
+        @Test
+        fun `number episodes unknown and next release contains multiple episodes`() {
+            runTest {
+                // given
+                val testLivechartConfig = object : MetaDataProviderConfig by TestMetaDataProviderConfig {
+                    override fun hostname(): Hostname = LivechartConfig.hostname()
+                    override fun buildAnimeLink(id: AnimeId): URI = LivechartConfig.buildAnimeLink(id)
+                    override fun fileSuffix(): FileSuffix = LivechartConfig.fileSuffix()
+                }
+
+                val converter = LivechartAnimeConverter(
+                    metaDataProviderConfig = testLivechartConfig,
+                )
+
+                val testFile = loadTestResource<String>("LivechartAnimeConverterTest/episodes/next_release_contains_multiple_episodes.html")
+
+                // when
+                val result = converter.convert(testFile)
+
+                // then
+                assertThat(result.episodes).isEqualTo(66)
             }
         }
 
@@ -827,7 +851,7 @@ internal class LivechartAnimeConverterTest {
                 val result = converter.convert(testFile)
 
                 // then
-                assertThat(result.tags).containsExactly("cgi")
+                assertThat(result.tags).containsExactly("kids")
             }
         }
 
@@ -1112,6 +1136,30 @@ internal class LivechartAnimeConverterTest {
         }
 
         @Test
+        fun `status on hiatus is mapped to ongoing`() {
+            runTest {
+                // given
+                val testLivechartConfig = object : MetaDataProviderConfig by TestMetaDataProviderConfig {
+                    override fun hostname(): Hostname = LivechartConfig.hostname()
+                    override fun buildAnimeLink(id: AnimeId): URI = LivechartConfig.buildAnimeLink(id)
+                    override fun fileSuffix(): FileSuffix = LivechartConfig.fileSuffix()
+                }
+
+                val converter = LivechartAnimeConverter(
+                    metaDataProviderConfig = testLivechartConfig,
+                )
+
+                val testFile = loadTestResource<String>("LivechartAnimeConverterTest/status/on_hiatus.html")
+
+                // when
+                val result = converter.convert(testFile)
+
+                // then
+                assertThat(result.status).isEqualTo(ONGOING)
+            }
+        }
+
+        @Test
         fun `status is upcoming`() {
             runTest {
                 // given
@@ -1242,7 +1290,7 @@ internal class LivechartAnimeConverterTest {
         }
 
         @Test
-        fun `multiple related anime with scrolling`() {
+        fun `only the related anime shown on the page are extracted for bigger franchises`() {
             runTest {
                 // given
                 val testLivechartConfig = object : MetaDataProviderConfig by TestMetaDataProviderConfig {
@@ -1267,16 +1315,6 @@ internal class LivechartAnimeConverterTest {
                     URI("https://livechart.me/anime/3767"),
                     URI("https://livechart.me/anime/7353"),
                     URI("https://livechart.me/anime/3782"),
-                    URI("https://livechart.me/anime/7133"),
-                    URI("https://livechart.me/anime/4823"),
-                    URI("https://livechart.me/anime/7289"),
-                    URI("https://livechart.me/anime/6604"),
-                    URI("https://livechart.me/anime/5530"),
-                    URI("https://livechart.me/anime/3984"),
-                    URI("https://livechart.me/anime/5793"),
-                    URI("https://livechart.me/anime/7156"),
-                    URI("https://livechart.me/anime/4054"),
-                    URI("https://livechart.me/anime/6022"),
                 )
             }
         }

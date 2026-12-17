@@ -1852,6 +1852,36 @@ internal class AnisearchAnimeConverterTest {
         }
 
         @Test
+        fun `multiple related anime shown as covers`() {
+            tempDirectory {
+                // given
+                val testAnisearchConfig = object : MetaDataProviderConfig by TestMetaDataProviderConfig {
+                    override fun hostname(): Hostname = AnisearchConfig.hostname()
+                    override fun buildAnimeLink(id: AnimeId): URI = AnisearchConfig.buildAnimeLink(id)
+                    override fun fileSuffix(): FileSuffix = AnisearchConfig.fileSuffix()
+                }
+
+                val main = loadTestResource<String>("AnisearchAnimeConverterTest/related_anime/related_anime_as_covers_main.html")
+                testResource("AnisearchAnimeConverterTest/related_anime/related_anime_as_covers.html")
+                    .copyTo(tempDir.resolve("16582.html"))
+
+                val converter = AnisearchAnimeConverter(
+                    metaDataProviderConfig = testAnisearchConfig,
+                    relationsDir = tempDir,
+                )
+
+                // when
+                val result = converter.convert(main)
+
+                // then
+                assertThat(result.relatedAnime).containsExactlyInAnyOrder(
+                    URI("https://anisearch.com/anime/15059"),
+                    URI("https://anisearch.com/anime/19776"),
+                )
+            }
+        }
+
+        @Test
         fun `throws exception if relations file is missing`() {
             tempDirectory {
                 // given

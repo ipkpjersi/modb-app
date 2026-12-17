@@ -63,7 +63,6 @@ internal class LivechartPaginationIdRangeSelectorTest {
                     "12832",
                     "12030",
                     "12120",
-                    "11460",
                     "11854",
                     "12824",
                     "12773",
@@ -121,7 +120,6 @@ internal class LivechartPaginationIdRangeSelectorTest {
                     "12832",
                     "12030",
                     "12120",
-                    "11460",
                     "11854",
                     "12824",
                     "12773",
@@ -154,7 +152,6 @@ internal class LivechartPaginationIdRangeSelectorTest {
                 val testAlreadyDownloadedIdsFinder = object: AlreadyDownloadedIdsFinder by TestAlreadyDownloadedIdsFinder {
                     override suspend fun alreadyDownloadedIds(metaDataProviderConfig: MetaDataProviderConfig): Set<AnimeId> = setOf(
                         "12120",
-                        "11460",
                         "12774",
                         "12795",
                         "11854",

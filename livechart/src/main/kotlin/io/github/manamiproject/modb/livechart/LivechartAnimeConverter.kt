@@ -42,18 +42,19 @@ public class LivechartAnimeConverter(
             "jsonld" to "//script[@type='application/ld+json']/node()",
             "title" to "//meta[@property='og:title']/@content",
             "image" to "//meta[@property='og:image']/@content",
-            "episodesDiv" to "//div[text()='Episodes']/../text()",
-            "episodesCountdown" to "//div[@data-controller='countdown-bar']//div[contains(text(), 'EP')]/text()",
-            "type" to "//div[text()='Format']/..",
-            "status" to "//div[text()='Status']/..",
-            "duration" to "//div[text()='Run time']/..",
-            "season" to "//div[text()='Season']/../a/text()",
-            "year" to "//div[text()='Premiere']/following-sibling::*",
-            "relatedAnime" to "//div[@data-controller='carousel']//article/a/@href",
-            "tags" to "//div[text()='Tags']/..//a[@data-anime-details-target='tagChip']",
+            "episodesLabel" to "//div[text()='Episodes']/text()",
+            "episodesTotal" to "//div[@data-anime-details-target='viewingProgression']/@data-viewing-progression-total-count-value",
+            "episodesCountdown" to "//a[contains(@href, '/schedules/')]/following-sibling::div//strong[starts-with(text(), 'EP')]/text()",
+            "type" to "//div[text()='Format']/following-sibling::*[1]/text()",
+            "status" to "//div[text()='Status']/following-sibling::*[1]/text()",
+            "duration" to "//div[text()='Run time']/following-sibling::*[1]/text()",
+            "season" to "//div[text()='Season']/following-sibling::*[1]/text()",
+            "year" to "//div[text()='Premiere']/following-sibling::*[1]/text()",
+            "relatedAnime" to "//div[@data-controller='related-anime']//article/a/@href",
+            "tags" to "//div[text()='Tags']/following-sibling::div[1]//a/text()",
             "sourceDiv" to "//div[@data-anime-details-id]/@data-anime-details-id",
             "sourceMeta" to "//meta[@property='og:url']/@content",
-            "studios" to "//a[contains(@href, 'studios')]/text()",
+            "studios" to "//div[text()='Studio' or text()='Studios']/following-sibling::div[1]//a/text()",
         ), identifier = metaDataProviderConfig.hostname())
 
         val jsonld = data.listNotNull<String>("jsonld").first()
@@ -102,28 +103,21 @@ public class LivechartAnimeConverter(
     private fun extractEpisodes(jsonData: ExtractionResult, data: ExtractionResult): Episodes {
         // JSON data
         var episodes = jsonData.intOrDefault("numberOfEpisodes")
-        var isTableValueUnknown = false
+        // movies and single episode entries don't have an episodes field at all. A field without a total means that it is unknown
+        val isEpisodesFieldMissing = data.notFound("episodesLabel")
 
-        // regular value in data table
-        if (episodes == 0) {
-            val episodesValue = data.stringOrDefault("episodesDiv", "?")
-                .trim()
-                .split('/')
-                .last()
-
-            if (episodesValue != "?" && episodesValue != "-") {
-                episodes = episodesValue.toIntOrNull() ?: 0
-            } else {
-                isTableValueUnknown = true
-            }
+        // total number of episodes from the progress element in the data table. The attribute is missing if it's unknown
+        if (episodes == 0 && !data.notFound("episodesTotal")) {
+            episodes = data.listNotNull<String>("episodesTotal").firstOrNull()?.trim()?.toIntOrNull() ?: 0
         }
 
-        // current episode from table if the anime is ongoing
-        if (episodes == 0) {
-            episodes = data.stringOrDefault("episodesCountdown")
-                .remove("EP")
-                .trim()
-                .toIntOrNull()
+        // next episode from the countdown if the anime is ongoing. There is one countdown per schedule
+        if (episodes == 0 && !data.notFound("episodesCountdown")) {
+            episodes = data.listNotNull<String>("episodesCountdown")
+                .firstOrNull()
+                ?.let { EPISODE_REGEX.find(it) }
+                ?.value
+                ?.toIntOrNull()
                 ?: 0
 
             if (episodes != 0 ) {
@@ -132,7 +126,7 @@ public class LivechartAnimeConverter(
         }
 
         return when {
-            episodes == 0 && isTableValueUnknown -> 1
+            episodes == 0 && isEpisodesFieldMissing -> 1
             else -> episodes
         }
     }
@@ -180,7 +174,7 @@ public class LivechartAnimeConverter(
 
         return when (statusString.trim().lowercase()){
             "not yet released" -> UPCOMING
-            "releasing" -> ONGOING
+            "releasing", "on hiatus" -> ONGOING
             "finished" -> FINISHED
             else -> UNKNOWN_STATUS
         }
@@ -326,6 +320,7 @@ public class LivechartAnimeConverter(
         private const val LARGE_PICTURE_INDICATOR = "large.jpg"
         private const val SMALL_PICTURE_INDICATOR = "small.jpg"
         private val YEAR_REGEX = """\d{4}""".toRegex()
+        private val EPISODE_REGEX = """\d+""".toRegex()
 
         /**
          * Singleton of [LivechartAnimeConverter]

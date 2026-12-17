@@ -39,16 +39,16 @@ class LivechartNewestYearDetector(
         ).checkedBody(this::class)
 
         val data = extractor.extract(response, mapOf(
-            "headers" to "//ul[@class='grouped-list']/li//h5",
+            "seasonLinks" to "//main//a/@href",
         ))
 
-        if (data.notFound("headers")) {
-            throw IllegalStateException("Unable to extract headers.")
+        val years = if (data.notFound("seasonLinks")) {
+            emptyList()
+        } else {
+            data.listNotNull<String>("seasonLinks").mapNotNull { SEASON_LINK_REGEX.matchEntire(it.trim())?.groupValues?.get(1)?.toInt() }
         }
 
-        val headers = data.listNotNull<String>("headers")
-
-        return headers[1].trim().toInt()
+        return years.maxOrNull() ?: throw IllegalStateException("Unable to extract years.")
     }
 
     @KoverIgnore
@@ -60,6 +60,7 @@ class LivechartNewestYearDetector(
 
     companion object {
         private val log by LoggerDelegate()
+        private val SEASON_LINK_REGEX = """/(?:winter|spring|summer|fall)-(\d{4})""".toRegex()
 
         /**
          * Singleton of [LivechartNewestYearDetector]

@@ -79,6 +79,8 @@ private val files = mapOf(
     "AnimenewsnetworkAnimeConverterTest/related_anime/related-anime.html" to "26334",
 
     "AnimenewsnetworkAnimeConverterTest/duration/1min-30s-minutes.html" to "33781",
+    "AnimenewsnetworkAnimeConverterTest/duration/5min-30s.html" to "38871",
+    "AnimenewsnetworkAnimeConverterTest/duration/11min-40s-per-episode.html" to "37954",
     "AnimenewsnetworkAnimeConverterTest/duration/24-minutes-per-episode.html" to "11827",
     "AnimenewsnetworkAnimeConverterTest/duration/80-minutes.html" to "1725",
     "AnimenewsnetworkAnimeConverterTest/duration/half-hour-per-episode.html" to "20285",
