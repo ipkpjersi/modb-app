@@ -1,709 +1,111 @@
 package io.github.manamiproject.modb.anilist
 
-import io.github.manamiproject.modb.core.extensions.EMPTY
 import io.github.manamiproject.modb.core.httpclient.HttpClient
 import io.github.manamiproject.modb.core.httpclient.HttpResponse
 import io.github.manamiproject.modb.core.httpclient.RequestBody
-import io.github.manamiproject.modb.test.shouldNotBeInvoked
 import io.github.manamiproject.modb.test.tempDirectory
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.net.URI
 import java.net.URL
 import kotlin.test.Test
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 internal class AnilistHttpClientTest {
 
-    @Nested
-    inner class GetTests {
+    private val url = URI("http://localhost/graphql").toURL()
+    private val requestBody = RequestBody(mediaType = "application/json", body = "{}")
 
-        @Test
-        fun `successfully loads an entry and retrieves a token upon first call`() {
-            runTest {
-                // given
-                var delegateCallTimes = 0
-                val testHttpClient = object: HttpClient by TestHttpClient {
-                    override suspend fun get(url: URL, headers: Map<String, Collection<String>>): HttpResponse {
-                        delegateCallTimes++
-                        return when (delegateCallTimes) {
-                            1 -> HttpResponse(
-                                code = 403,
-                                body = "token outdated",
-                            )
-                            else -> HttpResponse(
-                                code = 200,
-                                body = "success",
-                            )
-                        }
-                    }
-                }
+    private class RespondingHttpClient(private vararg val responses: HttpResponse): HttpClient by TestHttpClient {
+        var invocations = 0
 
-                var tokenHasBeenRetrieved = false
-                val testAnilistDefaultTokenRetriever = object : AnilistTokenRetriever {
-                    override suspend fun retrieveToken(): AnilistToken {
-                        tokenHasBeenRetrieved = true
-                        return AnilistToken(
-                            cookie = "cookie-value",
-                            csrfToken = "csrf-value",
-                        )
-                    }
-                }
-
-                var tokenHasBeenSet = false
-                val testAnilistDefaultTokenRepository = object: AnilistTokenRepository {
-                    override var token: AnilistToken
-                        get() = AnilistToken(
-                            cookie = "cookie-value",
-                            csrfToken = "csrf-value",
-                        )
-                        set(_) { tokenHasBeenSet = true }
-
-                }
-
-                val client = AnilistHttpClient(
-                    delegate = testHttpClient,
-                    anilistTokenRetriever = testAnilistDefaultTokenRetriever,
-                    anilistTokenRepository = testAnilistDefaultTokenRepository,
-                )
-
-                // when
-                val result = client.get(url = URI("http://localhost").toURL())
-
-                // then
-                assertThat(tokenHasBeenRetrieved).isTrue()
-                assertThat(tokenHasBeenSet).isTrue()
-                assertThat(delegateCallTimes).isEqualTo(2)
-                assertThat(result.bodyAsString()).isEqualTo("success")
-                assertThat(result.code).isEqualTo(200)
-            }
-        }
-
-        @Test
-        fun `updates token if http response code is 403`() {
-            runTest {
-                // given
-                var delegateCallTimes = 0
-                val testHttpClient = object: HttpClient by TestHttpClient {
-                    override suspend fun get(url: URL, headers: Map<String, Collection<String>>): HttpResponse {
-                        delegateCallTimes++
-                        return when (delegateCallTimes) {
-                            1 -> HttpResponse(
-                                code = 403,
-                                body = "token outdated",
-                            )
-                            else -> HttpResponse(
-                                code = 200,
-                                body = "success",
-                            )
-                        }
-                    }
-                }
-
-                var tokenHasBeenRetrieved = false
-                val testAnilistDefaultTokenRetriever = object : AnilistTokenRetriever {
-                    override suspend fun retrieveToken(): AnilistToken {
-                        tokenHasBeenRetrieved = true
-                        return AnilistToken(
-                            cookie = "updated-cookie-value",
-                            csrfToken = "updated-csrf-value",
-                        )
-                    }
-                }
-
-                val testAnilistDefaultTokenRepository = object: AnilistTokenRepository {
-                    private var currentToken = AnilistToken("initial-cookie-value", "initial-csrf-token")
-
-                    override var token: AnilistToken
-                        get() = currentToken
-                        set(value) { currentToken = value }
-
-                }
-
-                val client = AnilistHttpClient(
-                    delegate = testHttpClient,
-                    anilistTokenRetriever = testAnilistDefaultTokenRetriever,
-                    anilistTokenRepository = testAnilistDefaultTokenRepository,
-                )
-
-                // when
-                val result = client.get(url = URI("http://localhost").toURL())
-
-                // then
-                assertThat(tokenHasBeenRetrieved).isTrue()
-                assertThat(delegateCallTimes).isEqualTo(2)
-                assertThat(result.bodyAsString()).isEqualTo("success")
-                assertThat(result.code).isEqualTo(200)
-                assertThat(testAnilistDefaultTokenRepository.token.cookie).isEqualTo("updated-cookie-value")
-                assertThat(testAnilistDefaultTokenRepository.token.csrfToken).isEqualTo("updated-csrf-value")
-            }
-        }
-
-        @Test
-        fun `doesn't trigger token renewal if status code is 200`() {
-            runTest {
-                // given
-                var delegateCallTimes = 0
-                val testHttpClient = object: HttpClient by TestHttpClient {
-                    override suspend fun get(url: URL, headers: Map<String, Collection<String>>): HttpResponse {
-                        delegateCallTimes++
-                        return HttpResponse(
-                            code = 200,
-                            body = "success",
-                        )
-                    }
-                }
-
-                val testAnilistDefaultTokenRetriever = object : AnilistTokenRetriever {
-                    override suspend fun retrieveToken(): AnilistToken = shouldNotBeInvoked()
-                }
-
-                val testAnilistDefaultTokenRepository = object: AnilistTokenRepository {
-                    override var token: AnilistToken
-                        get() = AnilistToken(
-                            cookie = "cookie-value",
-                            csrfToken = "csrf-value",
-                        )
-                        set(_) { shouldNotBeInvoked() }
-
-                }
-
-                val client = AnilistHttpClient(
-                    delegate = testHttpClient,
-                    anilistTokenRetriever = testAnilistDefaultTokenRetriever,
-                    anilistTokenRepository = testAnilistDefaultTokenRepository,
-                )
-
-                // when
-                val result = client.get(url = URI("http://localhost").toURL())
-
-                // then
-                assertThat(delegateCallTimes).isEqualTo(1)
-                assertThat(result.bodyAsString()).isEqualTo("success")
-                assertThat(result.code).isEqualTo(200)
-            }
-        }
-
-        @Test
-        fun `retries again if the renewed token is rejected as well`() {
-            runTest {
-                // given
-                var delegateCallTimes = 0
-                val testHttpClient = object: HttpClient by TestHttpClient {
-                    override suspend fun get(url: URL, headers: Map<String, Collection<String>>): HttpResponse {
-                        delegateCallTimes++
-                        return when (delegateCallTimes) {
-                            1, 2, 3 -> HttpResponse(
-                                code = 403,
-                                body = "token outdated",
-                            )
-                            else -> HttpResponse(
-                                code = 200,
-                                body = "success",
-                            )
-                        }
-                    }
-                }
-
-                var tokenHasBeenRetrievedTimes = 0
-                val testAnilistDefaultTokenRetriever = object : AnilistTokenRetriever {
-                    override suspend fun retrieveToken(): AnilistToken {
-                        tokenHasBeenRetrievedTimes++
-                        return AnilistToken(
-                            cookie = "cookie-value-$tokenHasBeenRetrievedTimes",
-                            csrfToken = "csrf-value-$tokenHasBeenRetrievedTimes",
-                        )
-                    }
-                }
-
-                val testAnilistDefaultTokenRepository = object: AnilistTokenRepository {
-                    private var currentToken = AnilistToken("initial-cookie-value", "initial-csrf-token")
-
-                    override var token: AnilistToken
-                        get() = currentToken
-                        set(value) { currentToken = value }
-                }
-
-                val client = AnilistHttpClient(
-                    delegate = testHttpClient,
-                    anilistTokenRetriever = testAnilistDefaultTokenRetriever,
-                    anilistTokenRepository = testAnilistDefaultTokenRepository,
-                )
-
-                // when
-                val result = client.get(url = URI("http://localhost").toURL())
-
-                // then
-                assertThat(tokenHasBeenRetrievedTimes).isEqualTo(3)
-                assertThat(delegateCallTimes).isEqualTo(4)
-                assertThat(result.bodyAsString()).isEqualTo("success")
-                assertThat(result.code).isEqualTo(200)
-            }
-        }
-
-        @Test
-        fun `returns the response if the token is still being rejected after all attempts`() {
-            runTest {
-                // given
-                var delegateCallTimes = 0
-                val testHttpClient = object: HttpClient by TestHttpClient {
-                    override suspend fun get(url: URL, headers: Map<String, Collection<String>>): HttpResponse {
-                        delegateCallTimes++
-                        return HttpResponse(
-                            code = 403,
-                            body = "token outdated",
-                        )
-                    }
-                }
-
-                val testAnilistDefaultTokenRetriever = object : AnilistTokenRetriever {
-                    override suspend fun retrieveToken(): AnilistToken = AnilistToken(
-                        cookie = "updated-cookie-value",
-                        csrfToken = "updated-csrf-value",
-                    )
-                }
-
-                val testAnilistDefaultTokenRepository = object: AnilistTokenRepository {
-                    private var currentToken = AnilistToken("initial-cookie-value", "initial-csrf-token")
-
-                    override var token: AnilistToken
-                        get() = currentToken
-                        set(value) { currentToken = value }
-                }
-
-                val client = AnilistHttpClient(
-                    delegate = testHttpClient,
-                    anilistTokenRetriever = testAnilistDefaultTokenRetriever,
-                    anilistTokenRepository = testAnilistDefaultTokenRepository,
-                )
-
-                // when
-                val result = client.get(url = URI("http://localhost").toURL())
-
-                // then
-                assertThat(delegateCallTimes).isEqualTo(4)
-                assertThat(result.code).isEqualTo(403)
-            }
-        }
-
-        @Test
-        fun `doesn't fetch a new token if a concurrent request already renewed it`() {
-            runTest {
-                // given
-                var delegateCallTimes = 0
-                var retryHeaders = emptyMap<String, Collection<String>>()
-                val testHttpClient = object: HttpClient by TestHttpClient {
-                    override suspend fun get(url: URL, headers: Map<String, Collection<String>>): HttpResponse {
-                        delegateCallTimes++
-                        return when (delegateCallTimes) {
-                            1 -> HttpResponse(
-                                code = 403,
-                                body = "token outdated",
-                            )
-                            else -> {
-                                retryHeaders = headers
-                                HttpResponse(
-                                    code = 200,
-                                    body = "success",
-                                )
-                            }
-                        }
-                    }
-                }
-
-                val testAnilistDefaultTokenRetriever = object : AnilistTokenRetriever {
-                    override suspend fun retrieveToken(): AnilistToken = shouldNotBeInvoked()
-                }
-
-                val testAnilistDefaultTokenRepository = object: AnilistTokenRepository {
-                    override var token: AnilistToken
-                        get() = AnilistToken(
-                            cookie = "renewed-cookie-value",
-                            csrfToken = "renewed-csrf-value",
-                        )
-                        set(_) { shouldNotBeInvoked() }
-                }
-
-                val client = AnilistHttpClient(
-                    delegate = testHttpClient,
-                    anilistTokenRetriever = testAnilistDefaultTokenRetriever,
-                    anilistTokenRepository = testAnilistDefaultTokenRepository,
-                )
-
-                // when
-                val result = client.get(
-                    url = URI("http://localhost").toURL(),
-                    headers = mapOf(
-                        "cookie" to listOf("outdated-cookie-value"),
-                        "x-csrf-token" to listOf("outdated-csrf-value"),
-                    ),
-                )
-
-                // then
-                assertThat(delegateCallTimes).isEqualTo(2)
-                assertThat(retryHeaders["cookie"]).containsExactly("renewed-cookie-value")
-                assertThat(retryHeaders["x-csrf-token"]).containsExactly("renewed-csrf-value")
-                assertThat(result.bodyAsString()).isEqualTo("success")
-                assertThat(result.code).isEqualTo(200)
-            }
+        override suspend fun post(url: URL, requestBody: RequestBody, headers: Map<String, Collection<String>>): HttpResponse {
+            return responses[minOf(invocations++, responses.size - 1)]
         }
     }
 
     @Nested
     inner class PostTests {
 
-        @Test
-        fun `successfully loads an entry and retrieves a token upon first call`() {
+        @ParameterizedTest
+        @ValueSource(ints = [200, 400, 403, 404])
+        fun `returns response without retrying`(responseCode: Int) {
             runTest {
                 // given
-                var delegateCallTimes = 0
-                val testHttpClient = object: HttpClient by TestHttpClient {
-                    override suspend fun post(
-                        url: URL,
-                        requestBody: RequestBody,
-                        headers: Map<String, Collection<String>>
-                    ): HttpResponse {
-                        delegateCallTimes++
-                        return when (delegateCallTimes) {
-                            1 -> HttpResponse(
-                                code = 403,
-                                body = "token outdated",
-                            )
-                            else -> HttpResponse(
-                                code = 200,
-                                body = "success",
-                            )
-                        }
-                    }
-                }
-
-                var tokenHasBeenRetrieved = false
-                val testAnilistDefaultTokenRetriever = object : AnilistTokenRetriever {
-                    override suspend fun retrieveToken(): AnilistToken {
-                        tokenHasBeenRetrieved = true
-                        return AnilistToken(
-                            cookie = "cookie-value",
-                            csrfToken = "csrf-value",
-                        )
-                    }
-                }
-
-                var tokenHasBeenSet = false
-                val testAnilistDefaultTokenRepository = object: AnilistTokenRepository {
-                    override var token: AnilistToken
-                        get() = AnilistToken(
-                            cookie = "cookie-value",
-                            csrfToken = "csrf-value",
-                        )
-                        set(_) { tokenHasBeenSet = true }
-
-                }
-
-                val client = AnilistHttpClient(
-                    delegate = testHttpClient,
-                    anilistTokenRetriever = testAnilistDefaultTokenRetriever,
-                    anilistTokenRepository = testAnilistDefaultTokenRepository,
-                )
+                val delegate = RespondingHttpClient(HttpResponse(responseCode, "body"))
+                val waited = mutableListOf<Duration>()
+                val client = AnilistHttpClient(delegate) { waited.add(it) }
 
                 // when
-                val result = client.post(url = URI("http://localhost").toURL(), requestBody = RequestBody(EMPTY, EMPTY))
+                val result = client.post(url, requestBody)
 
                 // then
-                assertThat(tokenHasBeenRetrieved).isTrue()
-                assertThat(tokenHasBeenSet).isTrue()
-                assertThat(delegateCallTimes).isEqualTo(2)
-                assertThat(result.bodyAsString()).isEqualTo("success")
-                assertThat(result.code).isEqualTo(200)
+                assertThat(result.code).isEqualTo(responseCode)
+                assertThat(result.bodyAsString()).isEqualTo("body")
+                assertThat(delegate.invocations).isOne()
+                assertThat(waited).isEmpty()
             }
         }
 
         @Test
-        fun `updates token if http response code is 403`() {
+        fun `waits for as long as the API asks for`() {
             runTest {
                 // given
-                var delegateCallTimes = 0
-                val testHttpClient = object: HttpClient by TestHttpClient {
-                    override suspend fun post(
-                        url: URL,
-                        requestBody: RequestBody,
-                        headers: Map<String, Collection<String>>
-                    ): HttpResponse {
-                        delegateCallTimes++
-                        return when (delegateCallTimes) {
-                            1 -> HttpResponse(
-                                code = 403,
-                                body = "token outdated",
-                            )
-                            else -> HttpResponse(
-                                code = 200,
-                                body = "success",
-                            )
-                        }
-                    }
-                }
-
-                var tokenHasBeenRetrieved = false
-                val testAnilistDefaultTokenRetriever = object : AnilistTokenRetriever {
-                    override suspend fun retrieveToken(): AnilistToken {
-                        tokenHasBeenRetrieved = true
-                        return AnilistToken(
-                            cookie = "updated-cookie-value",
-                            csrfToken = "updated-csrf-value",
-                        )
-                    }
-                }
-
-                val testAnilistDefaultTokenRepository = object: AnilistTokenRepository {
-                    private var currentToken = AnilistToken("initial-cookie-value", "initial-csrf-token")
-
-                    override var token: AnilistToken
-                        get() = currentToken
-                        set(value) { currentToken = value }
-
-                }
-
-                val client = AnilistHttpClient(
-                    delegate = testHttpClient,
-                    anilistTokenRetriever = testAnilistDefaultTokenRetriever,
-                    anilistTokenRepository = testAnilistDefaultTokenRepository,
+                val delegate = RespondingHttpClient(
+                    HttpResponse(429, "limit", mutableMapOf("Retry-After" to listOf("200"))),
+                    HttpResponse(200, "success"),
                 )
+                val waited = mutableListOf<Duration>()
+                val client = AnilistHttpClient(delegate) { waited.add(it) }
 
                 // when
-                val result = client.post(url = URI("http://localhost").toURL(), requestBody = RequestBody(EMPTY, EMPTY))
+                val result = client.post(url, requestBody)
 
                 // then
-                assertThat(tokenHasBeenRetrieved).isTrue()
-                assertThat(delegateCallTimes).isEqualTo(2)
                 assertThat(result.bodyAsString()).isEqualTo("success")
-                assertThat(result.code).isEqualTo(200)
-                assertThat(testAnilistDefaultTokenRepository.token.cookie).isEqualTo("updated-cookie-value")
-                assertThat(testAnilistDefaultTokenRepository.token.csrfToken).isEqualTo("updated-csrf-value")
+                assertThat(waited).containsExactly(201.seconds)
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = [429, 500, 503])
+        fun `waits at least a minute and longer with each attempt`(responseCode: Int) {
+            runTest {
+                // given
+                val delegate = RespondingHttpClient(
+                    HttpResponse(responseCode, "error"),
+                    HttpResponse(responseCode, "error"),
+                    HttpResponse(200, "success"),
+                )
+                val waited = mutableListOf<Duration>()
+                val client = AnilistHttpClient(delegate) { waited.add(it) }
+
+                // when
+                val result = client.post(url, requestBody)
+
+                // then
+                assertThat(result.bodyAsString()).isEqualTo("success")
+                assertThat(waited).containsExactly(60.seconds, 120.seconds)
             }
         }
 
         @Test
-        fun `doesn't trigger token renewal if status code is 200`() {
+        fun `gives up after five retries and returns the last response`() {
             runTest {
                 // given
-                var delegateCallTimes = 0
-                val testHttpClient = object: HttpClient by TestHttpClient {
-                    override suspend fun post(
-                        url: URL,
-                        requestBody: RequestBody,
-                        headers: Map<String, Collection<String>>
-                    ): HttpResponse {
-                        delegateCallTimes++
-                        return HttpResponse(
-                            code = 200,
-                            body = "success",
-                        )
-                    }
-                }
-
-                val testAnilistDefaultTokenRetriever = object : AnilistTokenRetriever {
-                    override suspend fun retrieveToken(): AnilistToken = shouldNotBeInvoked()
-                }
-
-                val testAnilistDefaultTokenRepository = object: AnilistTokenRepository {
-                    override var token: AnilistToken
-                        get() = AnilistToken(
-                            cookie = "cookie-value",
-                            csrfToken = "csrf-value",
-                        )
-                        set(_) { shouldNotBeInvoked() }
-
-                }
-
-                val client = AnilistHttpClient(
-                    delegate = testHttpClient,
-                    anilistTokenRetriever = testAnilistDefaultTokenRetriever,
-                    anilistTokenRepository = testAnilistDefaultTokenRepository,
-                )
+                val delegate = RespondingHttpClient(HttpResponse(429, "limit"))
+                val client = AnilistHttpClient(delegate) { }
 
                 // when
-                val result = client.post(url = URI("http://localhost").toURL(), requestBody = RequestBody(EMPTY, EMPTY))
+                val result = client.post(url, requestBody)
 
                 // then
-                assertThat(delegateCallTimes).isEqualTo(1)
-                assertThat(result.bodyAsString()).isEqualTo("success")
-                assertThat(result.code).isEqualTo(200)
-            }
-        }
-
-        @Test
-        fun `retries again if the renewed token is rejected as well`() {
-            runTest {
-                // given
-                var delegateCallTimes = 0
-                val testHttpClient = object: HttpClient by TestHttpClient {
-                    override suspend fun post(
-                        url: URL,
-                        requestBody: RequestBody,
-                        headers: Map<String, Collection<String>>
-                    ): HttpResponse {
-                        delegateCallTimes++
-                        return when (delegateCallTimes) {
-                            1, 2, 3 -> HttpResponse(
-                                code = 403,
-                                body = "token outdated",
-                            )
-                            else -> HttpResponse(
-                                code = 200,
-                                body = "success",
-                            )
-                        }
-                    }
-                }
-
-                var tokenHasBeenRetrievedTimes = 0
-                val testAnilistDefaultTokenRetriever = object : AnilistTokenRetriever {
-                    override suspend fun retrieveToken(): AnilistToken {
-                        tokenHasBeenRetrievedTimes++
-                        return AnilistToken(
-                            cookie = "cookie-value-$tokenHasBeenRetrievedTimes",
-                            csrfToken = "csrf-value-$tokenHasBeenRetrievedTimes",
-                        )
-                    }
-                }
-
-                val testAnilistDefaultTokenRepository = object: AnilistTokenRepository {
-                    private var currentToken = AnilistToken("initial-cookie-value", "initial-csrf-token")
-
-                    override var token: AnilistToken
-                        get() = currentToken
-                        set(value) { currentToken = value }
-                }
-
-                val client = AnilistHttpClient(
-                    delegate = testHttpClient,
-                    anilistTokenRetriever = testAnilistDefaultTokenRetriever,
-                    anilistTokenRepository = testAnilistDefaultTokenRepository,
-                )
-
-                // when
-                val result = client.post(url = URI("http://localhost").toURL(), requestBody = RequestBody(EMPTY, EMPTY))
-
-                // then
-                assertThat(tokenHasBeenRetrievedTimes).isEqualTo(3)
-                assertThat(delegateCallTimes).isEqualTo(4)
-                assertThat(result.bodyAsString()).isEqualTo("success")
-                assertThat(result.code).isEqualTo(200)
-            }
-        }
-
-        @Test
-        fun `returns the response if the token is still being rejected after all attempts`() {
-            runTest {
-                // given
-                var delegateCallTimes = 0
-                val testHttpClient = object: HttpClient by TestHttpClient {
-                    override suspend fun post(
-                        url: URL,
-                        requestBody: RequestBody,
-                        headers: Map<String, Collection<String>>
-                    ): HttpResponse {
-                        delegateCallTimes++
-                        return HttpResponse(
-                            code = 403,
-                            body = "token outdated",
-                        )
-                    }
-                }
-
-                val testAnilistDefaultTokenRetriever = object : AnilistTokenRetriever {
-                    override suspend fun retrieveToken(): AnilistToken = AnilistToken(
-                        cookie = "updated-cookie-value",
-                        csrfToken = "updated-csrf-value",
-                    )
-                }
-
-                val testAnilistDefaultTokenRepository = object: AnilistTokenRepository {
-                    private var currentToken = AnilistToken("initial-cookie-value", "initial-csrf-token")
-
-                    override var token: AnilistToken
-                        get() = currentToken
-                        set(value) { currentToken = value }
-                }
-
-                val client = AnilistHttpClient(
-                    delegate = testHttpClient,
-                    anilistTokenRetriever = testAnilistDefaultTokenRetriever,
-                    anilistTokenRepository = testAnilistDefaultTokenRepository,
-                )
-
-                // when
-                val result = client.post(url = URI("http://localhost").toURL(), requestBody = RequestBody(EMPTY, EMPTY))
-
-                // then
-                assertThat(delegateCallTimes).isEqualTo(4)
-                assertThat(result.code).isEqualTo(403)
-            }
-        }
-
-        @Test
-        fun `doesn't fetch a new token if a concurrent request already renewed it`() {
-            runTest {
-                // given
-                var delegateCallTimes = 0
-                var retryHeaders = emptyMap<String, Collection<String>>()
-                val testHttpClient = object: HttpClient by TestHttpClient {
-                    override suspend fun post(
-                        url: URL,
-                        requestBody: RequestBody,
-                        headers: Map<String, Collection<String>>
-                    ): HttpResponse {
-                        delegateCallTimes++
-                        return when (delegateCallTimes) {
-                            1 -> HttpResponse(
-                                code = 403,
-                                body = "token outdated",
-                            )
-                            else -> {
-                                retryHeaders = headers
-                                HttpResponse(
-                                    code = 200,
-                                    body = "success",
-                                )
-                            }
-                        }
-                    }
-                }
-
-                val testAnilistDefaultTokenRetriever = object : AnilistTokenRetriever {
-                    override suspend fun retrieveToken(): AnilistToken = shouldNotBeInvoked()
-                }
-
-                val testAnilistDefaultTokenRepository = object: AnilistTokenRepository {
-                    override var token: AnilistToken
-                        get() = AnilistToken(
-                            cookie = "renewed-cookie-value",
-                            csrfToken = "renewed-csrf-value",
-                        )
-                        set(_) { shouldNotBeInvoked() }
-                }
-
-                val client = AnilistHttpClient(
-                    delegate = testHttpClient,
-                    anilistTokenRetriever = testAnilistDefaultTokenRetriever,
-                    anilistTokenRepository = testAnilistDefaultTokenRepository,
-                )
-
-                // when
-                val result = client.post(
-                    url = URI("http://localhost").toURL(),
-                    requestBody = RequestBody(EMPTY, EMPTY),
-                    headers = mapOf(
-                        "cookie" to listOf("outdated-cookie-value"),
-                        "x-csrf-token" to listOf("outdated-csrf-value"),
-                    ),
-                )
-
-                // then
-                assertThat(delegateCallTimes).isEqualTo(2)
-                assertThat(retryHeaders["cookie"]).containsExactly("renewed-cookie-value")
-                assertThat(retryHeaders["x-csrf-token"]).containsExactly("renewed-csrf-value")
-                assertThat(result.bodyAsString()).isEqualTo("success")
-                assertThat(result.code).isEqualTo(200)
+                assertThat(result.code).isEqualTo(429)
+                assertThat(delegate.invocations).isEqualTo(6)
             }
         }
     }

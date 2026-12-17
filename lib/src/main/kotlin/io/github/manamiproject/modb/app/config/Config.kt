@@ -101,6 +101,19 @@ interface Config: ContextAware {
     fun deactivatedCommercialMetaDataProviders(): Set<Hostname> = emptySet()
 
     /**
+     * Whether the crawler for anilist is allowed to use the official API.
+     *
+     * The terms of the API prohibit mass collection, so this must only be activated with the permission of anilist.
+     * While it is off anilist is folded into the run's deactivated set: it is not crawled, but the data which has
+     * already been collected remains part of the dataset.
+     *
+     * **Default** is `false`.
+     * @since 1.16.0
+     * @return `true` if anilist can be crawled.
+     */
+    fun anilistApiEnabled(): Boolean = false
+
+    /**
      * Maximum number of entries a single run may download for a metadata provider, or `0` for no limit.
      *
      * Exists for provider(s) whose budget is consumed per request rather than per unit of time: anidb

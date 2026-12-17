@@ -1,7 +1,6 @@
 package io.github.manamiproject.modb.app.crawlers.anilist
 
 import io.github.manamiproject.modb.anilist.AnilistConfig
-import io.github.manamiproject.modb.anilist.AnilistHeaderCreator
 import io.github.manamiproject.modb.anilist.AnilistHttpClient
 import io.github.manamiproject.modb.app.crawlers.HighestIdDetector
 import io.github.manamiproject.modb.app.extensions.checkedBody
@@ -15,7 +14,7 @@ import io.github.manamiproject.modb.core.loadResource
 import io.github.manamiproject.modb.core.logging.LoggerDelegate
 
 /**
- * Detects the highest anime id based on the page showing latest additions.
+ * Detects the highest anime id by asking the API for the latest addition.
  * @since 1.0.0
  * @property metaDataProviderConfig Configuration for a specific metadata provider.
  * @property httpClient Implementation of [HttpClient] which is used to retrieve the highest id.
@@ -37,10 +36,6 @@ class AnilistHighestIdDetector(
 
         val response = httpClient.post(
             url = requestUrl.toURL(),
-            headers = AnilistHeaderCreator.createAnilistHeaders(
-                requestBody = requestBody,
-                referer = requestUrl.toURL(),
-            ),
             requestBody = requestBody,
         ).checkedBody(this::class)
 

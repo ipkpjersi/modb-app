@@ -9,6 +9,7 @@ import io.github.manamiproject.modb.anisearch.AnisearchRelationsConfig
 import io.github.manamiproject.modb.app.crawlers.animeplanet.AnimePlanetPaginationIdRangeSelectorConfig
 import io.github.manamiproject.modb.app.crawlers.livechart.LivechartPaginationIdRangeSelectorConfig
 import io.github.manamiproject.modb.core.date.weekOfYear
+import io.github.manamiproject.modb.core.config.BooleanPropertyDelegate
 import io.github.manamiproject.modb.core.config.ConfigRegistry
 import io.github.manamiproject.modb.core.config.DefaultConfigRegistry
 import io.github.manamiproject.modb.core.config.Hostname
@@ -72,6 +73,12 @@ class AppConfig(
         namespace = CONFIG_NAMESPACE,
         configRegistry = configRegistry,
         default = emptySet(),
+    )
+
+    private val anilistApiEnabled: Boolean by BooleanPropertyDelegate(
+        namespace = CONFIG_NAMESPACE,
+        configRegistry = configRegistry,
+        default = false,
     )
 
     /**
@@ -158,6 +165,8 @@ class AppConfig(
 
         return deactivatedMetaDataProviders
     }
+
+    override fun anilistApiEnabled(): Boolean = anilistApiEnabled
 
     override fun maxEntriesPerRun(metaDataProviderConfig: MetaDataProviderConfig): Int =
         validatedMaxEntriesPerRun()[metaDataProviderConfig.hostname()] ?: 0

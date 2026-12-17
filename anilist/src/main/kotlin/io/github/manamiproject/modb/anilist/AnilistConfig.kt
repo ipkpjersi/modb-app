@@ -11,7 +11,7 @@ import java.net.URI
  */
 public object AnilistConfig : MetaDataProviderConfig {
 
-    override fun buildDataDownloadLink(id: String): URI = URI("https://${hostname()}/graphql")
+    override fun buildDataDownloadLink(id: String): URI = URI("https://graphql.${hostname()}")
 
     override fun hostname(): Hostname = "anilist.co"
 

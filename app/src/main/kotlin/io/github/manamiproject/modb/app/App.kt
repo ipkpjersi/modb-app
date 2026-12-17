@@ -77,9 +77,16 @@ private suspend fun run(deactivatedProviders: Set<Hostname>) {
     // Provider(s) turned off because the commercial proxy is off or not yet configured are folded into the
     // run's deactivated set here, so they neither crawl (avoiding a ban on a provider that needs the pool) nor
     // trip DownloadControlStateWeeksValidationPostProcessor.
+    // The same applies to anilist as long as the use of its API is not activated.
+    val deactivatedAnilist = if (AppConfig.instance.anilistApiEnabled()) emptySet() else setOf(AnilistConfig.hostname())
+
+    if (deactivatedAnilist.isNotEmpty()) {
+        println("Skipping anilist.co, because 'modb.app.anilistApiEnabled' is not set to true. Existing data is kept.")
+    }
+
     val appConfig: Config = SelectedProvidersConfig(
         AppConfig.instance,
-        deactivatedProviders + AppConfig.instance.deactivatedCommercialMetaDataProviders(),
+        deactivatedProviders + AppConfig.instance.deactivatedCommercialMetaDataProviders() + deactivatedAnilist,
     )
 
     // Provider(s) which are IP-banned on this host's datacenter range only work through the reverse SSH tunnel.

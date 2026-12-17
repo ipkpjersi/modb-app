@@ -828,6 +828,38 @@ internal class AppConfigTest {
     }
 
     @Nested
+    inner class AnilistApiEnabledTests {
+
+        @Test
+        fun `is off by default`() {
+            // given
+            val testConfigRegistry = object: ConfigRegistry by TestConfigRegistry {
+                override fun boolean(key: String): Boolean? = null
+            }
+
+            // when
+            val result = AppConfig(configRegistry = testConfigRegistry).anilistApiEnabled()
+
+            // then
+            assertThat(result).isFalse()
+        }
+
+        @Test
+        fun `can be activated`() {
+            // given
+            val testConfigRegistry = object: ConfigRegistry by TestConfigRegistry {
+                override fun boolean(key: String): Boolean? = key == "modb.app.anilistApiEnabled"
+            }
+
+            // when
+            val result = AppConfig(configRegistry = testConfigRegistry).anilistApiEnabled()
+
+            // then
+            assertThat(result).isTrue()
+        }
+    }
+
+    @Nested
     inner class IsDeactivatedTests {
 
         @Test
