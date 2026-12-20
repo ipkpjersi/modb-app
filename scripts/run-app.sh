@@ -19,6 +19,13 @@
 # same happens if the run cannot be started at all (missing JDK, config or jar). A
 # manual Ctrl+C is treated as an expected stop and does NOT alert.
 #
+# After a successful run scripts/run-auto-merge.sh looks for anime which the automatic merging missed, adds
+# merge locks for the clear cases and updates the dataset. If that fails, the dataset of the crawl is restored
+# and an alert is sent. It can be turned off for one run or permanently:
+#   ./scripts/run-app.sh --no-auto-merge
+#   autoMergeLocksEnabled = false            # in the [modb.app] section of config.toml
+# The script is taken from the repository, MODB_REPO_DIR, which defaults to "$HOME/modb-app".
+#
 # Send a test alert through both channels without starting a crawl:
 #   ./scripts/run-app.sh --test-alert
 #
@@ -44,6 +51,14 @@ set -euo pipefail
 JAVA_HOME="${JAVA_HOME:-/opt/jdk-25}"
 JAVA_BIN="$JAVA_HOME/bin/java"
 RUN_DIR="${MODB_RUN_DIR:-$HOME/modb-run}"
+REPO_DIR="${MODB_REPO_DIR:-$HOME/modb-app}"
+
+# Not an argument of the app, so it must not be passed on.
+AUTO_MERGE=1
+if [[ "${1:-}" == "--no-auto-merge" ]]; then
+    AUTO_MERGE=0
+    shift
+fi
 
 if [[ ! -d "$RUN_DIR" ]]; then
     echo "error: run directory not found: $RUN_DIR (set MODB_RUN_DIR)" >&2
@@ -242,6 +257,23 @@ fi
 
 if [[ "$STATUS" -ne 0 && "$INTERRUPTED" -eq 0 && "$STOPPED_BY_SIGNAL" -eq 0 ]]; then
     notify_crash "$STATUS" "$CAPTURE"
+fi
+
+# A problem in here never changes the exit status, because the crawl itself was successful.
+if [[ "$STATUS" -eq 0 ]]; then
+    if [[ "$AUTO_MERGE" -eq 0 ]] || grep -qE '^[[:space:]]*autoMergeLocksEnabled[[:space:]]*=[[:space:]]*false' config.toml; then
+        echo "Looking for missed merges is turned off, skipping."
+    else
+        echo "Looking for missed merges ..."
+        MERGE_OUTPUT="$(mktemp -t modb-auto-merge.XXXXXX.log)"
+        # Like above, a manual Ctrl+C does not alert. run-auto-merge.sh restores everything in that case too.
+        if ! MODB_RUN_DIR="$RUN_DIR" "$REPO_DIR/scripts/run-auto-merge.sh" 2>&1 | tee "$MERGE_OUTPUT" && [[ "$INTERRUPTED" -eq 0 ]]; then
+            notify "modb-app finished, but the automatic merge locks failed" \
+                "$(printf 'host: %s\ntime: %s\nThe dataset of the crawl is still usable.' "$(hostname)" "$(date '+%Y-%m-%d %H:%M:%S %Z')")" \
+                "$(tail -n 40 "$MERGE_OUTPUT")" || true
+        fi
+        rm -f "$MERGE_OUTPUT"
+    fi
 fi
 
 exit "$STATUS"

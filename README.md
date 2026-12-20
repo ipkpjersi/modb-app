@@ -102,6 +102,9 @@ Keep both files out of version control - they are already covered by `.gitignore
 configured is skipped. Failed alerts are retried, and every result is written to `alerts.log` in the run
 directory. Use `scripts/run-app.sh --test-alert` to check both channels without starting a crawl.
 
+After a successful run the script also looks for anime which have not been merged, see
+[Finding missed merges automatically](#finding-missed-merges-automatically).
+
 ## Configuration
 
 For more configuration options see the `README.md` files of the respective modules.
@@ -114,6 +117,7 @@ For more configuration options see the `README.md` files of the respective modul
 | `modb.app.logFileDirectory`              | `String` | A directory called `logs` within the working directory of the current week. | Defines the directory in which the logs saved.                                                                                                                                                            |
 | `modb.app.keepDownloadDirectories`       | `Long`   | `1`                                                                         | Number of download directories to keep. Download directories contain both raw data and conv files (intermediate format). Default is `1` which means that only the most recent download directory is kept. |
 | `modb.app.anilistApiEnabled`             | `Boolean` | `false`                                                                     | Crawls anilist.co using its official API. The terms of the API prohibit mass collection, so only activate this with permission of anilist. While it is off anilist is skipped and existing data is kept.  |
+| `modb.app.autoMergeLocksEnabled`        | `Boolean` | `true`                                                                      | Only read by `scripts/run-app.sh`, not by the app itself. Defines whether [missed merges](#finding-missed-merges-automatically) are searched after a successful run.                                          |
 
 ## IP rotation
 
@@ -188,7 +192,8 @@ The percentage (`DefaultReadmeCreator`) is computed per entry, ignoring `animeco
 ### Recording reviews
 
 Merge locks and reviewed-isolated entries are written by the **modb-analyzer** tool (`Analyzer.kt`), not
-during a normal crawl. Reviewing is **incremental and persistent**: both files are read and reused by every
+by the app during a crawl. The one exception are the merge locks for clear cases which are added after a
+crawl, see [Finding missed merges automatically](#finding-missed-merges-automatically). Reviewing is **incremental and persistent**: both files are read and reused by every
 subsequent run, so a confirmed decision is never redone — only newly ambiguous entries ever need attention.
 The scary jump from `0%` toward a high percentage is a one-time backlog, not a recurring cost.
 
@@ -246,6 +251,52 @@ is a currently-deactivated provider stay unreviewed until that provider is crawl
 providers and re-running the bootstrap folds them all back in at once — see TODO item 2 for the exact
 crawl-first ordering, and the "Dead-entries validator" note under [Possible improvements](#possible-improvements)
 for the code change that would remove the `--restrict-to-fork` requirement.
+
+### Finding missed merges automatically
+
+The 80% matcher only compares titles and a few properties, so a new anime often ends up as two or more
+entries. The pages of `livechart.me`, `anidb.net` and `simkl.com` link to the same anime on other metadata
+providers. `scripts/auto-merge-locks.py` uses these links to find such entries and creates merge locks for the
+clear cases. Entries which have been merged incorrectly are **not** detected or fixed.
+
+A match is only accepted if a page links to the other entry and nothing speaks against it:
+
+* they share a title, and for at least one of them it is the main title
+* type, year of premiere, number of episodes and the numbers in the titles (seasons, parts) do not contradict
+  each other
+* no page links to a different anime on a metadata provider which the other entry already has
+* they have no metadata provider in common, and neither contains the same metadata provider twice
+* nobody has reviewed them as separate or isolated anime, and the match has not been undone before
+
+Everything else is only logged, so that it can be reviewed using the analyzer.
+
+**It runs automatically.** `scripts/run-app.sh` calls `scripts/run-auto-merge.sh` after every successful
+crawl. It creates a backup, adds the merge locks, reprocesses the dataset and verifies it. If any of that fails
+then the dataset and the merge locks of the crawl are restored and an alert is sent. It requires an up-to-date
+`modb-analyzer.jar` in the run directory. To turn it off:
+
+* for a single run: `scripts/run-app.sh --no-auto-merge`
+* permanently: `autoMergeLocksEnabled = false` in the `[modb.app]` section of `config.toml`
+
+**To run it manually:**
+
+| Command | Effect |
+| --- | --- |
+| `scripts/run-auto-merge.sh --preview` | Logs all matches, changes nothing. |
+| `scripts/run-auto-merge.sh` | Adds the merge locks and updates the dataset. |
+| `scripts/auto-merge-locks.py --list` | Shows all previous runs and what they have merged. |
+| `scripts/run-auto-merge.sh --undo last` | Undoes the latest run and updates the dataset. Also accepts a run ID or `all`. |
+| `scripts/run-auto-merge.sh --undo-source <url>` | Undoes only the match which contains this URL. |
+| `scripts/auto-merge-locks.py --forget-undone` | Undone matches are never accepted again, unless you run this. |
+
+**Logs:** every run, including previews and undos, is appended to
+`auto-merge-logs/<year>-<week>_<date>-auto-merge-report-log.txt` in the run directory. It contains every match
+with its evidence, and the reasons why a match needs a review.
+
+The download control state directory contains two additional files. `auto-merge-journal.json` records what has
+been added and undone, and `auto-merge-links.json` keeps the links, because a weekly run only downloads some of
+the pages. Merge locks created this way count as reviewed in the percentage described above, although nobody
+has looked at them.
 
 ### Reviewing entries (the analyzer)
 
