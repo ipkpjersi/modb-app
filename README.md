@@ -104,8 +104,8 @@ Run
    ```
    The log in `~/modb-run/auto-merge-logs` lists the new merges. Take out a wrong one using
    `scripts/run-auto-merge.sh --undo-source <url>`.
-6. Publish the merges as a delta update. It only replaces the files of the `latest` release, and adds a report
-   with all changes to the `deltas` directory:
+6. Publish the merges as a delta update. It only replaces the files of the `latest` release, and adds two
+   logs to the `deltas` directory, one with the changes and one which also has the complete review logs:
    ```
    cd ~/anime-offline-database && make delta
    ```
@@ -303,7 +303,7 @@ A match is only accepted if a page links to the other entry and nothing speaks a
 Everything else is only logged, so that it can be reviewed using the analyzer.
 
 **Run it after the weekly release.** This way the weekly release contains the result of the crawl, and the
-merges are published as a delta update with a report of all changes. `scripts/run-auto-merge.sh` creates a
+merges are published as a delta update with a log of all changes. `scripts/run-auto-merge.sh` creates a
 backup, adds the merge locks, reprocesses the dataset and verifies it. If any of that fails then the dataset and
 the merge locks are restored. It requires an up-to-date `modb-analyzer.jar` in the run directory.
 
