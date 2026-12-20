@@ -314,8 +314,8 @@ then the dataset and the merge locks of the crawl are restored and an alert is s
 | `scripts/run-auto-merge.sh --undo-source <url>` | Undoes only the match which contains this URL. |
 | `scripts/auto-merge-locks.py --forget-undone` | Undone matches are never accepted again, unless you run this. |
 
-**Logs:** every run, including previews and undos, is appended to
-`auto-merge-logs/<year>-<week>_<date>-auto-merge-report-log.txt` in the run directory. It contains every match
+**Logs:** every run, including previews and undos, writes its own file
+`auto-merge-logs/<year>-<week>_<date>_<time>-auto-merge-report-log.txt` in the run directory. It contains every match
 with its evidence, and the reasons why a match needs a review.
 
 The download control state directory contains two additional files. `auto-merge-journal.json` records what has

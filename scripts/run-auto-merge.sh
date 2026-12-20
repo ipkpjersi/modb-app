@@ -18,8 +18,8 @@
 #   ./run-auto-merge.sh --undo-source URL    # undo only the match which contains this URL
 #   MODB_RUN_DIR=/path ./run-auto-merge.sh
 #
-# Everything is logged to "auto-merge-logs" in the run directory, in one file per day which is named
-# <year>-<week>_<date>-auto-merge-report-log.txt. It contains the output of every step and every match with
+# Everything is logged to "auto-merge-logs" in the run directory, in one file per run which is named
+# <year>-<week>_<date>_<time>-auto-merge-report-log.txt. It contains the output of every step and every match with
 # its evidence, both the accepted ones and those which need a review. Undone matches are logged as well.
 #
 # This script contains NO secrets and NO host-specific values.
@@ -30,7 +30,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUN_DIR="${MODB_RUN_DIR:-$HOME/modb-run}"
 export MODB_RUN_DIR="$RUN_DIR"
 LOG_DIR="$RUN_DIR/auto-merge-logs"
-LOG="$LOG_DIR/$(date +%G-%V_%Y-%m-%d)-auto-merge-report-log.txt"
+LOG="$LOG_DIR/$(date +%G-%V_%Y-%m-%d_%H-%M-%S)-auto-merge-report-log.txt"
 BACKUP_DIR="$RUN_DIR/auto-merge-backup"
 REVIEW_DATA_DIR="$SCRIPT_DIR/../review-data"
 MATCHER=(python3 "$SCRIPT_DIR/auto-merge-locks.py")
