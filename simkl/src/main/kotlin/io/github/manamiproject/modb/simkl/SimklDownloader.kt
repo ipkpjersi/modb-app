@@ -40,7 +40,8 @@ public class SimklDownloader(
 
     public companion object {
         private val log by LoggerDelegate()
-        private const val DEAD_ENTRY_INDICATOR = """<meta property="og:title" content="Simkl - Watch and Track Movies, Anime, TV Shows" />"""
+        // Without the end of the tag, because it is "/>" in the original page, but ">" if a browser has rendered the page.
+        private const val DEAD_ENTRY_INDICATOR = """<meta property="og:title" content="Simkl - Watch and Track Movies, Anime, TV Shows""""
 
         /**
          * Singleton of [SimklDownloader]

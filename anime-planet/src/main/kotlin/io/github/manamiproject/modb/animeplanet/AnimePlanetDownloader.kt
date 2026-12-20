@@ -3,12 +3,17 @@ package io.github.manamiproject.modb.animeplanet
 import io.github.manamiproject.modb.core.config.AnimeId
 import io.github.manamiproject.modb.core.config.MetaDataProviderConfig
 import io.github.manamiproject.modb.core.coroutines.ModbDispatchers.LIMITED_NETWORK
+import io.github.manamiproject.modb.core.coverage.KoverIgnore
 import io.github.manamiproject.modb.core.downloader.Downloader
+import io.github.manamiproject.modb.core.excludeFromTestContext
 import io.github.manamiproject.modb.core.extensions.EMPTY
 import io.github.manamiproject.modb.core.extensions.neitherNullNorBlank
 import io.github.manamiproject.modb.core.httpclient.DefaultHttpClient
 import io.github.manamiproject.modb.core.httpclient.HttpClient
+import io.github.manamiproject.modb.core.httpclient.HttpResponse
 import io.github.manamiproject.modb.core.logging.LoggerDelegate
+import io.github.manamiproject.modb.core.random
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -25,11 +30,21 @@ public class AnimePlanetDownloader(
     override suspend fun download(id: AnimeId, onDeadEntry: suspend (AnimeId) -> Unit): String = withContext(LIMITED_NETWORK) {
         log.debug { "Downloading [animePlanetId=$id]" }
 
-        val response = httpClient.get(
-            url = metaDataProviderConfig.buildDataDownloadLink(id).toURL(),
-            headers = mapOf("host" to listOf("www.${metaDataProviderConfig.hostname()}")),
-        )
-        val responseBody = response.bodyAsString()
+        var response = request(id)
+        var responseBody = response.bodyAsString()
+        var attempt = 1
+
+        // A temporary error on their side is delivered as a regular page. Saving it would leave a file which cannot be
+        // converted.
+        while (isErrorPage(responseBody) && attempt <= MAX_RETRIES) {
+            log.warn { "Received an error page for [animePlanetId=$id]. Retrying (attempt $attempt of $MAX_RETRIES)." }
+            waitBeforeRetry()
+            response = request(id)
+            responseBody = response.bodyAsString()
+            attempt++
+        }
+
+        check(!isErrorPage(responseBody)) { "Still received an error page for [animePlanetId=$id] after [$MAX_RETRIES] retries." }
 
         check(responseBody.neitherNullNorBlank()) { "Response body was blank for [animePlanetId=$id] with response code [${response.code}]" }
 
@@ -44,8 +59,23 @@ public class AnimePlanetDownloader(
         }
     }
 
+    private suspend fun request(id: AnimeId): HttpResponse = httpClient.get(
+        url = metaDataProviderConfig.buildDataDownloadLink(id).toURL(),
+        headers = mapOf("host" to listOf("www.${metaDataProviderConfig.hostname()}")),
+    )
+
+    private fun isErrorPage(responseBody: String): Boolean = responseBody.contains("<title>Whoops! | Anime-Planet")
+
+    @KoverIgnore
+    private suspend fun waitBeforeRetry() {
+        excludeFromTestContext(metaDataProviderConfig) {
+            delay(random(30000, 60000))
+        }
+    }
+
     public companion object {
         private val log by LoggerDelegate()
+        private const val MAX_RETRIES = 3
 
         /**
          * Singleton of [AnimePlanetDownloader]

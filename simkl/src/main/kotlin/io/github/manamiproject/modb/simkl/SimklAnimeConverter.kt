@@ -306,6 +306,11 @@ public class SimklAnimeConverter(
         val bestRating = data.double("bestRating")
         val worstRating = data.double("worstRating")
 
+        // Simkl occasionally shows a score outside of its own scale, for example 10.4 out of 10.
+        if (rawScore !in worstRating..bestRating) {
+            return NoMetaDataProviderScore
+        }
+
         return MetaDataProviderScoreValue(
             hostname = metaDataProviderConfig.hostname(),
             value = rawScore,

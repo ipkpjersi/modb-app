@@ -1002,6 +1002,30 @@ internal class SimklAnimeConverterTest {
                 assertThat(result.scores).isEmpty()
             }
         }
+
+        @Test
+        fun `ignores a score which is higher than the best possible rating`() {
+            runTest {
+                // given
+                val testAnidbConfig = object : MetaDataProviderConfig by TestMetaDataProviderConfig {
+                    override fun hostname(): Hostname = SimklConfig.hostname()
+                    override fun buildAnimeLink(id: AnimeId): URI = SimklConfig.buildAnimeLink(id)
+                    override fun fileSuffix(): FileSuffix = SimklConfig.fileSuffix()
+                }
+
+                val converter = SimklAnimeConverter(testAnidbConfig)
+
+                val testFile = loadTestResource<String>("SimklAnimeConverterTest/scores/score.html")
+                    .replace("""itemprop="ratingValue">8.7<""", """itemprop="ratingValue">10.4<""")
+                assertThat(testFile).contains("""itemprop="ratingValue">10.4<""")
+
+                // when
+                val result = converter.convert(testFile)
+
+                // then
+                assertThat(result.scores).isEmpty()
+            }
+        }
     }
 
     @Nested

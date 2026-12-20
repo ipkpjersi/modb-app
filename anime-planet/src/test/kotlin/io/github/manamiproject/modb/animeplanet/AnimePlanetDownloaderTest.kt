@@ -57,6 +57,67 @@ internal class AnimePlanetDownloaderTest : MockServerTestCase<WireMockServer> by
         }
 
         @Test
+        fun `requests the page again if a temporary error page is delivered`() {
+            runTest {
+                // given
+                val testConfig = object: MetaDataProviderConfig by TestMetaDataProviderConfig {
+                    override fun hostname(): Hostname = "localhost"
+                    override fun buildDataDownloadLink(id: String): URI = URI("http://localhost:$port/anime/$id")
+                    override fun isTestContext(): Boolean = true
+                }
+
+                val id = "black-clover"
+
+                serverInstance.stubFor(
+                    get(urlPathEqualTo("/anime/$id"))
+                        .inScenario("temporary error page")
+                        .whenScenarioStateIs(STARTED)
+                        .willSetStateTo("recovered")
+                        .willReturn(aResponse().withStatus(200).withBody("<title>Whoops! | Anime-Planet</title>"))
+                )
+                serverInstance.stubFor(
+                    get(urlPathEqualTo("/anime/$id"))
+                        .inScenario("temporary error page")
+                        .whenScenarioStateIs("recovered")
+                        .willReturn(aResponse().withStatus(200).withBody("<html>content</html>"))
+                )
+
+                // when
+                val result = AnimePlanetDownloader(testConfig).download(id) { shouldNotBeInvoked() }
+
+                // then
+                assertThat(result).isEqualTo("<html>content</html>")
+            }
+        }
+
+        @Test
+        fun `throws exception if the error page persists`() {
+            // given
+            val testConfig = object: MetaDataProviderConfig by TestMetaDataProviderConfig {
+                override fun hostname(): Hostname = "localhost"
+                override fun buildDataDownloadLink(id: String): URI = URI("http://localhost:$port/anime/$id")
+                override fun isTestContext(): Boolean = true
+            }
+
+            val id = "black-clover"
+
+            serverInstance.stubFor(
+                get(urlPathEqualTo("/anime/$id")).willReturn(
+                    aResponse().withStatus(200).withBody("<title>Whoops! | Anime-Planet</title>")
+                )
+            )
+
+            // when
+            val result = exceptionExpected<IllegalStateException> {
+                AnimePlanetDownloader(testConfig).download(id) { shouldNotBeInvoked() }
+            }
+
+            // then
+            assertThat(result).hasMessage("Still received an error page for [animePlanetId=$id] after [3] retries.")
+            serverInstance.verify(4, getRequestedFor(urlPathEqualTo("/anime/$id")))
+        }
+
+        @Test
         fun `unhandled response code throws exception`() {
             // given
             val testConfig = object: MetaDataProviderConfig by TestMetaDataProviderConfig {
