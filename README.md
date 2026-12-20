@@ -82,6 +82,31 @@ Run
 * either `java -Djava.net.preferIPv6Addresses=true -Djava.net.preferIPv4Stack=false -jar modb-app.jar`
 * or `java -Djava.net.preferIPv6Addresses=true -Djava.net.preferIPv4Stack=false -jar modb-analyzer.jar`
 
+### Creating a weekly release
+
+1. Start the crawl early in the week, ideally on Monday. It has to finish before the following Monday and can
+   take more than two days. `tmux` keeps it running if the SSH connection drops:
+   ```
+   tmux new-session -d -s crawl ~/modb-run/run-app.sh
+   ```
+   Watch it using `tmux attach -t crawl` and detach again using `Ctrl+B`, then `D`.
+2. Wait until the tmux session has ended (`tmux ls`). After the crawl the script also
+   [looks for missed merges](#finding-missed-merges-automatically) and updates the dataset, so do not publish
+   before that is done. A crash, or a failure of that step, sends an
+   [alert](#optional-crash-alerts-discord-webhook-and-email).
+3. Check the result. `scripts/verify-dataset.py` has to report `PASS`, and the log in
+   `~/modb-run/auto-merge-logs` lists the new merges. Take out a wrong one using
+   `scripts/run-auto-merge.sh --undo-source <url>`.
+4. Publish the release. This has to be a normal terminal, because it asks for a GitHub username and token:
+   ```
+   cd ~/anime-offline-database && make weekly
+   ```
+   The release notes are generated, unless `release-notes.md` already has content.
+5. Commit `review-data/merge.lock` in this repository if it has changed.
+
+Do not start the next crawl before the release has been published, because it overwrites the dataset. The
+commands assume the default directories `~/modb-run`, `~/modb-app` and `~/anime-offline-database`.
+
 ### Optional: crash alerts (Discord webhook and email)
 
 `scripts/run-app.sh` launches the app and, on a hard crash (the JVM exiting non-zero when it was not a
