@@ -19,11 +19,13 @@
 # same happens if the run cannot be started at all (missing JDK, config or jar). A
 # manual Ctrl+C is treated as an expected stop and does NOT alert.
 #
-# After a successful run scripts/run-auto-merge.sh looks for anime which the automatic merging missed, adds
-# merge locks for the clear cases and updates the dataset. If that fails, the dataset of the crawl is restored
-# and an alert is sent. It can be turned off for one run or permanently:
-#   ./scripts/run-app.sh --no-auto-merge
-#   autoMergeLocksEnabled = false            # in the [modb.app] section of config.toml
+# scripts/run-auto-merge.sh looks for anime which the automatic merging missed, adds merge locks for the clear
+# cases and updates the dataset. It is not part of a crawl by default, because it is meant to be run after the
+# weekly release, so that its changes are published as a delta update with a delta report. It can be turned on
+# for one run or permanently. If it fails, the dataset of the crawl is restored and an alert is sent:
+#   ./scripts/run-app.sh --auto-merge
+#   autoMergeLocksEnabled = true             # in the [modb.app] section of config.toml
+#   ./scripts/run-app.sh --no-auto-merge     # turns it off for one run if config.toml turns it on
 # The script is taken from the repository, MODB_REPO_DIR, which defaults to "$HOME/modb-app".
 #
 # Send a test alert through both channels without starting a crawl:
@@ -53,12 +55,12 @@ JAVA_BIN="$JAVA_HOME/bin/java"
 RUN_DIR="${MODB_RUN_DIR:-$HOME/modb-run}"
 REPO_DIR="${MODB_REPO_DIR:-$HOME/modb-app}"
 
-# Not an argument of the app, so it must not be passed on.
-AUTO_MERGE=1
-if [[ "${1:-}" == "--no-auto-merge" ]]; then
-    AUTO_MERGE=0
-    shift
-fi
+# Not arguments of the app, so they must not be passed on. Without one of them config.toml decides.
+AUTO_MERGE=""
+case "${1:-}" in
+    --auto-merge) AUTO_MERGE=1; shift ;;
+    --no-auto-merge) AUTO_MERGE=0; shift ;;
+esac
 
 if [[ ! -d "$RUN_DIR" ]]; then
     echo "error: run directory not found: $RUN_DIR (set MODB_RUN_DIR)" >&2
@@ -261,8 +263,11 @@ fi
 
 # A problem in here never changes the exit status, because the crawl itself was successful.
 if [[ "$STATUS" -eq 0 ]]; then
-    if [[ "$AUTO_MERGE" -eq 0 ]] || grep -qE '^[[:space:]]*autoMergeLocksEnabled[[:space:]]*=[[:space:]]*false' config.toml; then
-        echo "Looking for missed merges is turned off, skipping."
+    if [[ -z "$AUTO_MERGE" ]] && grep -qE '^[[:space:]]*autoMergeLocksEnabled[[:space:]]*=[[:space:]]*true' config.toml; then
+        AUTO_MERGE=1
+    fi
+    if [[ "$AUTO_MERGE" != 1 ]]; then
+        echo "Not looking for missed merges. Run scripts/run-auto-merge.sh after the weekly release."
     else
         echo "Looking for missed merges ..."
         MERGE_OUTPUT="$(mktemp -t modb-auto-merge.XXXXXX.log)"

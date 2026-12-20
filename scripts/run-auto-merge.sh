@@ -3,8 +3,9 @@
 # Create merge locks for anime which the automatic merging missed, and update the dataset with them.
 #
 # Runs scripts/auto-merge-locks.py (see there for the rules of a match) and then scripts/run-reprocess.sh,
-# because new merge locks only show up in the dataset after a reprocess. run-app.sh calls this after every
-# successful run, unless it is turned off (see "Finding missed merges automatically" in the README).
+# because new merge locks only show up in the dataset after a reprocess. Run it after the weekly release and
+# publish the result as a delta update. run-app.sh only calls this after a crawl if it is turned on (see "Finding
+# missed merges automatically" in the README).
 #
 # The dataset, the merge locks and the journal are backed up first. If anything fails, all of them are
 # restored, so the result of the crawl is never lost. The backup of the latest run stays in

@@ -90,21 +90,28 @@ Run
    tmux new-session -d -s crawl ~/modb-run/run-app.sh
    ```
    Watch it using `tmux attach -t crawl` and detach again using `Ctrl+B`, then `D`.
-2. Wait until the tmux session has ended (`tmux ls`). After the crawl the script also
-   [looks for missed merges](#finding-missed-merges-automatically) and updates the dataset, so do not publish
-   before that is done. A crash, or a failure of that step, sends an
+2. Wait until the tmux session has ended (`tmux ls`). A crash sends an
    [alert](#optional-crash-alerts-discord-webhook-and-email).
-3. Check the result. `scripts/verify-dataset.py` has to report `PASS`, and the log in
-   `~/modb-run/auto-merge-logs` lists the new merges. Take out a wrong one using
-   `scripts/run-auto-merge.sh --undo-source <url>`.
+3. Check the result. `scripts/verify-dataset.py` has to report `PASS`.
 4. Publish the release. This has to be a normal terminal, because it asks for a GitHub username and token:
    ```
    cd ~/anime-offline-database && make weekly
    ```
    The release notes are generated, unless `release-notes.md` already has content.
-5. Commit `review-data/merge.lock` in this repository if it has changed.
+5. [Look for missed merges](#finding-missed-merges-automatically), which also updates the dataset:
+   ```
+   scripts/run-auto-merge.sh
+   ```
+   The log in `~/modb-run/auto-merge-logs` lists the new merges. Take out a wrong one using
+   `scripts/run-auto-merge.sh --undo-source <url>`.
+6. Publish the merges as a delta update. It only replaces the files of the `latest` release, and adds a report
+   with all changes to the `deltas` directory:
+   ```
+   cd ~/anime-offline-database && make delta
+   ```
+7. Commit `review-data/merge.lock` in this repository if it has changed.
 
-Do not start the next crawl before the release has been published, because it overwrites the dataset. The
+Do not start the next crawl before everything has been published, because it overwrites the dataset. The
 commands assume the default directories `~/modb-run`, `~/modb-app` and `~/anime-offline-database`.
 
 ### Optional: crash alerts (Discord webhook and email)
@@ -127,8 +134,8 @@ Keep both files out of version control - they are already covered by `.gitignore
 configured is skipped. Failed alerts are retried, and every result is written to `alerts.log` in the run
 directory. Use `scripts/run-app.sh --test-alert` to check both channels without starting a crawl.
 
-After a successful run the script also looks for anime which have not been merged, see
-[Finding missed merges automatically](#finding-missed-merges-automatically).
+The script can also look for anime which have not been merged after a successful run. This is turned off by
+default, see [Finding missed merges automatically](#finding-missed-merges-automatically).
 
 ## Configuration
 
@@ -295,15 +302,10 @@ A match is only accepted if a page links to the other entry and nothing speaks a
 
 Everything else is only logged, so that it can be reviewed using the analyzer.
 
-**It runs automatically.** `scripts/run-app.sh` calls `scripts/run-auto-merge.sh` after every successful
-crawl. It creates a backup, adds the merge locks, reprocesses the dataset and verifies it. If any of that fails
-then the dataset and the merge locks of the crawl are restored and an alert is sent. It requires an up-to-date
-`modb-analyzer.jar` in the run directory. To turn it off:
-
-* for a single run: `scripts/run-app.sh --no-auto-merge`
-* permanently: `autoMergeLocksEnabled = false` in the `[modb.app]` section of `config.toml`
-
-**To run it manually:**
+**Run it after the weekly release.** This way the weekly release contains the result of the crawl, and the
+merges are published as a delta update with a report of all changes. `scripts/run-auto-merge.sh` creates a
+backup, adds the merge locks, reprocesses the dataset and verifies it. If any of that fails then the dataset and
+the merge locks are restored. It requires an up-to-date `modb-analyzer.jar` in the run directory.
 
 | Command | Effect |
 | --- | --- |
@@ -313,6 +315,17 @@ then the dataset and the merge locks of the crawl are restored and an alert is s
 | `scripts/run-auto-merge.sh --undo last` | Undoes the latest run and updates the dataset. Also accepts a run ID or `all`. |
 | `scripts/run-auto-merge.sh --undo-source <url>` | Undoes only the match which contains this URL. |
 | `scripts/auto-merge-locks.py --forget-undone` | Undone matches are never accepted again, unless you run this. |
+
+Run it before the next crawl starts. The links are read from the downloaded pages, and a crawl deletes the pages
+of the previous week.
+
+**To run it as part of the crawl instead**, so that the weekly release already contains the merges:
+
+* for a single run: `scripts/run-app.sh --auto-merge`
+* permanently: `autoMergeLocksEnabled = true` in the `[modb.app]` section of `config.toml`.
+  `scripts/run-app.sh --no-auto-merge` turns it off for a single run.
+
+An alert is sent if it fails during a crawl.
 
 **Logs:** every run, including previews and undos, writes its own file
 `auto-merge-logs/<year>-<week>_<date>_<time>-auto-merge-report-log.txt` in the run directory. It contains every match
